@@ -441,4 +441,53 @@ assert.deepEqual(
   'right hand on the treble staff, left hand on the bass',
 );
 
+// --- Hands: one-track files shared out the way a pianist would ---
+
+const handsOf = (song: { notes: { midi: number; hand: string }[] }) =>
+  Object.fromEntries(song.notes.map((note) => [note.midi, note.hand]));
+
+// A chord too wide for one hand splits where it is easiest, not at middle C
+const wideChord = buildTimeline('wide', [track([48, 0], [55, 0], [64, 0], [67, 0], [72, 0])]);
+assert.deepEqual(handsOf(wideChord), { 48: 'left', 55: 'left', 64: 'right', 67: 'right', 72: 'right' });
+assert.ok(wideChord.notes.every((note) => !note.optional), 'every note of it is playable');
+
+// The split follows the music: a melody walking down below middle C stays in the right hand
+// while the left keeps the bass
+const walkingDown = buildTimeline('walk', [
+  track([40, 0], [67, 0], [43, 1], [64, 1], [45, 2], [60, 2], [47, 3], [57, 3]),
+]);
+assert.deepEqual(
+  walkingDown.notes.filter((note) => note.hand === 'right').map((note) => note.midi),
+  [67, 64, 60, 57],
+  'G3 is still the melody, so still the right hand',
+);
+assert.deepEqual(walkingDown.notes.filter((note) => note.hand === 'left').map((note) => note.midi), [40, 43, 45, 47]);
+
+// Two tracks name their hands; a right-hand chord past an octave keeps its top and drops the rest
+const crowded = buildTimeline('crowded', [track([60, 0], [64, 0], [67, 0], [72, 0], [76, 0], [79, 0], [84, 0]), track([36, 0])]);
+assert.deepEqual(
+  crowded.notes.filter((note) => note.optional).map((note) => note.midi),
+  [60, 64, 67],
+  'only what fits within an octave of the melody note stays required',
+);
+const doubled = buildTimeline('doubled', [track([72, 0], [72, 0]), track([48, 0])]);
+assert.equal(doubled.notes.filter((note) => note.optional).length, 1, 'a note doubled at the same pitch is played once');
+
+// Optional notes are drawn and heard but never waited on or scored
+const reachable = new Game(crowded, 'wait', 'right');
+assert.equal(reachable.notes.length, 7);
+assert.equal(reachable.required.length, 4);
+const fourFingers = new FakeSource();
+for (const midi of [72, 76, 79, 84]) fourFingers.playing.add(midi);
+tickFor(reachable, fourFingers, 3);
+assert.equal(reachable.hits, 4, 'the reachable notes alone release the chord');
+assert.ok(reachable.finished);
+
+// Every lesson exercise is playable as written: nothing in them is out of reach
+for (const chapter of CHAPTERS) {
+  for (const step of chapter.steps) {
+    if (step.song) assert.ok(step.song().notes.every((note) => !note.optional), `${step.title} has unplayable notes`);
+  }
+}
+
 console.log('ok');

@@ -16,7 +16,10 @@ export class Game {
   tempo = 1;
   hits = 0;
   misses = 0;
+  /** Every note of the chosen hands, optional ones included: what is drawn and heard. */
   notes: Note[] = [];
+  /** The notes the player is asked for: what wait mode holds on and the score counts. */
+  required: Note[] = [];
 
   private status = new Map<Note, NoteStatus>();
   private groups: Note[][] = [];
@@ -45,7 +48,8 @@ export class Game {
     this.notes = this.song.notes.filter(
       (note) => this.handFilter === 'both' || note.hand === this.handFilter,
     );
-    this.groups = chordGroups(this.notes);
+    this.required = this.notes.filter((note) => !note.optional);
+    this.groups = chordGroups(this.required);
     this.groupIndex = 0;
     this.firstUnresolved = 0;
     this.soundedUpTo = 0;
@@ -62,13 +66,13 @@ export class Game {
   get finished(): boolean {
     return this.mode === 'wait'
       ? this.groupIndex >= this.groups.length
-      : this.notes.length > 0 && this.hits + this.misses >= this.notes.length;
+      : this.required.length > 0 && this.hits + this.misses >= this.required.length;
   }
 
   /** What the player is being asked for right now: drives key highlights and level meters. */
   get awaited(): Note[] {
     if (this.mode === 'wait') return this.groups[this.groupIndex] ?? [];
-    return this.notes.filter(
+    return this.required.filter(
       (note) => this.statusOf(note) === 'pending' && Math.abs(note.time - this.clock) <= HIT_WINDOW,
     );
   }
@@ -120,8 +124,8 @@ export class Game {
   private advanceFlowMode(delta: number, source: NoteSource) {
     this.clock += delta;
 
-    for (let index = this.firstUnresolved; index < this.notes.length; index++) {
-      const note = this.notes[index];
+    for (let index = this.firstUnresolved; index < this.required.length; index++) {
+      const note = this.required[index];
       if (note.time - this.clock > HIT_WINDOW) break;
 
       if (this.statusOf(note) !== 'pending') {

@@ -12,6 +12,15 @@ export function keybedHeight(canvasHeight: number): number {
 }
 
 const BLACK_KEY_WIDTH_RATIO = 0.62;
+/** Short notes still need to be big enough to see coming. */
+const MIN_NOTE_HEIGHT = 14;
+/** How long before the line a note starts announcing itself: its lane, then its key. */
+const LANE_LEAD = 1.2;
+const KEY_LEAD = 0.7;
+/** Within this of the line a note glows: play now. */
+const NOW_WINDOW = 0.3;
+/** The band above the line where notes are played, in pixels. */
+const HIT_ZONE_HEIGHT = 18;
 /** How far down the keybed the black keys reach. */
 const BLACK_KEY_DEPTH = 0.62;
 const COLORS = {
@@ -23,6 +32,9 @@ const COLORS = {
   hit: '#3ddc84',
   missed: '#5a2a33',
   awaited: '#2f6fb0',
+  awaitedLeft: '#b9772c',
+  leadingEdge: 'rgba(255,255,255,0.6)',
+  hitZone: 'rgba(255,255,255,0.09)',
   hitLine: '#ffffff',
   pressedWhite: '#9ecbff',
   finger: 'rgba(6,18,31,0.85)',
@@ -107,37 +119,76 @@ export function keyAt(keybed: Keybed, x: number, y: number, width: number, heigh
 
 export function draw(ctx: CanvasRenderingContext2D, width: number, height: number, state: DrawState) {
   const hitLineY = height - keybedHeight(height);
+  const handColor = (note: Note) => (note.hand === 'left' ? COLORS.left : COLORS.right);
 
   ctx.fillStyle = COLORS.background;
   ctx.fillRect(0, 0, width, height);
   drawOctaveGuides(ctx, state.keybed, hitLineY);
   drawBeatGrid(ctx, width, hitLineY, state.clock, state.song.beats);
+  drawHitZone(ctx, width, hitLineY);
+
+  // Lanes: in its last second or so, a faint column ties each coming note to the key it lands on.
+  for (const note of state.visibleNotes) {
+    const ahead = note.time - state.clock;
+    const key = state.keybed.get(note.midi);
+    if (!key || ahead <= 0 || ahead > LANE_LEAD || state.statusOf(note) !== 'pending') continue;
+    const bottom = hitLineY - ahead * PIXELS_PER_SECOND;
+    const strength = (1 - ahead / LANE_LEAD) * (note.optional ? 0.5 : 1);
+    const lane = ctx.createLinearGradient(0, bottom, 0, hitLineY);
+    lane.addColorStop(0, withAlpha(handColor(note), 0.05 * strength));
+    lane.addColorStop(1, withAlpha(handColor(note), 0.3 * strength));
+    ctx.fillStyle = lane;
+    ctx.fillRect(key.x + 2, bottom, key.width - 4, hitLineY - bottom);
+  }
 
   for (const note of state.visibleNotes) {
     const key = state.keybed.get(note.midi);
     if (!key) continue;
 
-    const bottom = hitLineY - (note.time - state.clock) * PIXELS_PER_SECOND;
-    const noteHeight = Math.max(8, note.duration * PIXELS_PER_SECOND);
+    const ahead = note.time - state.clock;
+    const bottom = hitLineY - ahead * PIXELS_PER_SECOND;
+    const noteHeight = Math.max(MIN_NOTE_HEIGHT, note.duration * PIXELS_PER_SECOND);
     const top = bottom - noteHeight;
     if (bottom < 0 || top > hitLineY) continue;
 
     const status = state.statusOf(note);
-    ctx.fillStyle =
-      status === 'hit' ? COLORS.hit : status === 'missed' ? COLORS.missed : note.hand === 'left' ? COLORS.left : COLORS.right;
-    roundedRect(ctx, key.x + 2, top, key.width - 4, Math.min(noteHeight, bottom), 5);
+    const color = status === 'hit' ? COLORS.hit : status === 'missed' ? COLORS.missed : handColor(note);
+    const x = key.x + 2;
+    const w = key.width - 4;
+    const h = Math.min(noteHeight, bottom);
+    const now = status === 'pending' && Math.abs(ahead) <= NOW_WINDOW;
+
+    roundedRect(ctx, x, top, w, h, 5);
+    if (note.optional) {
+      // Out of reach of its hand: an outline, so it is plain it can be left out.
+      ctx.strokeStyle = withAlpha(color, 0.75);
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      continue;
+    }
+    if (now) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 16;
+    }
+    ctx.fillStyle = color;
     ctx.fill();
+    ctx.shadowBlur = 0;
     // An outline so a run of repeated notes reads as separate blocks, not one long bar.
     ctx.strokeStyle = COLORS.noteEdge;
     ctx.lineWidth = 1;
     ctx.stroke();
+    // The leading edge is the moment to play: make it the brightest part of the note.
+    if (status === 'pending' && bottom <= hitLineY + 2) {
+      ctx.fillStyle = COLORS.leadingEdge;
+      ctx.fillRect(x + 1, Math.max(top, bottom - 3), w - 2, 3);
+    }
 
     // Which finger plays it, at the leading edge where the eye is when the note arrives.
     if (note.finger && noteHeight >= 16 && key.width >= 14) {
       ctx.fillStyle = COLORS.finger;
       ctx.font = '700 12px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(String(note.finger), key.x + key.width / 2, bottom - 5);
+      ctx.fillText(String(note.finger), key.x + key.width / 2, bottom - 6);
       ctx.textAlign = 'start';
     }
   }
@@ -206,6 +257,21 @@ export function drawFreePlay(ctx: CanvasRenderingContext2D, width: number, heigh
   );
 }
 
+/** `#rrggbb` with an alpha, for tints of the hand colours. */
+function withAlpha(hex: string, alpha: number): string {
+  const value = parseInt(hex.slice(1, 7), 16);
+  return `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},${alpha.toFixed(3)})`;
+}
+
+/** Where notes are played: a lit band above the line, so the target reads at a glance. */
+function drawHitZone(ctx: CanvasRenderingContext2D, width: number, hitLineY: number) {
+  const band = ctx.createLinearGradient(0, hitLineY - HIT_ZONE_HEIGHT, 0, hitLineY);
+  band.addColorStop(0, 'rgba(255,255,255,0)');
+  band.addColorStop(1, COLORS.hitZone);
+  ctx.fillStyle = band;
+  ctx.fillRect(0, hitLineY - HIT_ZONE_HEIGHT, width, HIT_ZONE_HEIGHT);
+}
+
 /** The pulse made visible: you can see the speed and count notes against the bar. */
 function drawBeatGrid(
   ctx: CanvasRenderingContext2D,
@@ -249,7 +315,7 @@ function drawOctaveGuides(ctx: CanvasRenderingContext2D, keybed: Keybed, hitLine
 
 function drawHitLine(ctx: CanvasRenderingContext2D, width: number, hitLineY: number) {
   ctx.strokeStyle = COLORS.hitLine;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(0, hitLineY);
   ctx.lineTo(width, hitLineY);
@@ -257,21 +323,41 @@ function drawHitLine(ctx: CanvasRenderingContext2D, width: number, hitLineY: num
 }
 
 function drawKeybed(ctx: CanvasRenderingContext2D, state: DrawState, hitLineY: number, height: number) {
-  const awaitedKeys = new Set([...state.awaited.map((note) => note.midi), ...(state.highlight ?? [])]);
+  // The key to play now, in its hand's colour; lessons can point at keys the same way.
+  const awaitedKeys = new Map<number, string>();
+  for (const midi of state.highlight ?? []) awaitedKeys.set(midi, COLORS.awaited);
+  for (const note of state.awaited) awaitedKeys.set(note.midi, note.hand === 'left' ? COLORS.awaitedLeft : COLORS.awaited);
   const keyHeight = height - hitLineY;
+
+  // Keys about to be needed warm up in their hand's colour as their note comes down.
+  const coming = new Map<number, { color: string; strength: number }>();
+  for (const note of state.visibleNotes) {
+    const ahead = note.time - state.clock;
+    if (note.optional || ahead <= 0 || ahead > KEY_LEAD || state.statusOf(note) !== 'pending') continue;
+    const strength = 1 - ahead / KEY_LEAD;
+    if ((coming.get(note.midi)?.strength ?? 0) < strength) {
+      coming.set(note.midi, { color: note.hand === 'left' ? COLORS.left : COLORS.right, strength });
+    }
+  }
 
   const fillFor = (midi: number, black: boolean) => {
     const pressed = state.pressed?.has(midi);
     if (pressed && awaitedKeys.has(midi)) return COLORS.hit;
     if (pressed) return black ? COLORS.pressedBlack : COLORS.pressedWhite;
-    if (awaitedKeys.has(midi)) return COLORS.awaited;
-    return black ? COLORS.black : COLORS.white;
+    return awaitedKeys.get(midi) ?? (black ? COLORS.black : COLORS.white);
+  };
+  const warm = (midi: number, x: number, w: number, h: number) => {
+    const glow = coming.get(midi);
+    if (!glow || awaitedKeys.has(midi) || state.pressed?.has(midi)) return;
+    ctx.fillStyle = withAlpha(glow.color, 0.55 * glow.strength);
+    ctx.fillRect(x, hitLineY, w, h);
   };
 
   for (const [midi, key] of state.keybed) {
     if (key.black) continue;
     ctx.fillStyle = fillFor(midi, false);
     ctx.fillRect(key.x, hitLineY, key.width - 1, keyHeight);
+    warm(midi, key.x, key.width - 1, keyHeight);
     if (midi % 12 === 0) {
       ctx.fillStyle = '#9aa0ad';
       ctx.font = '10px system-ui, sans-serif';
@@ -283,6 +369,7 @@ function drawKeybed(ctx: CanvasRenderingContext2D, state: DrawState, hitLineY: n
     if (!key.black) continue;
     ctx.fillStyle = fillFor(midi, true);
     ctx.fillRect(key.x, hitLineY, key.width, keyHeight * BLACK_KEY_DEPTH);
+    warm(midi, key.x, key.width, keyHeight * BLACK_KEY_DEPTH);
   }
 
   if (state.keyLabel) drawKeyLabels(ctx, state, hitLineY, height);

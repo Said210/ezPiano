@@ -20,6 +20,7 @@ import {
   whiteKeyCount,
   type Keybed,
 } from './piano';
+import { startLanding, type HomeTheme, type Landing } from './landing';
 import { CHAPTERS, openingSong, type Chapter } from './lessons';
 import { parseMidiFile } from './midi-file';
 import { MUSIC_FONT, drawSheet, SheetView } from './sheet';
@@ -52,7 +53,7 @@ const dropOverlay = element<HTMLDivElement>('drop');
 const statusLine = element<HTMLDivElement>('status');
 const scoreLine = element<HTMLSpanElement>('score');
 const nowPlaying = element<HTMLSpanElement>('nowPlaying');
-const homeSongs = element<HTMLDivElement>('homeSongs');
+const homeSongs = element<HTMLOListElement>('homeSongs');
 const homeLessons = element<HTMLDivElement>('homeLessons');
 const tutorialPanel = element<HTMLDivElement>('tutorial');
 const tutorialNext = element<HTMLButtonElement>('tutorialNext');
@@ -86,9 +87,10 @@ let freePlay: FreePlay | undefined;
 let lastScore = '';
 const sheet = new SheetView();
 /** The notes this run asks for, so the sheet can fade the other hand's. */
-let playedNotes = new Set<Note>(game.notes);
+let playedNotes = new Set<Note>(game.required);
 type Display = 'falling' | 'sheet';
 let display: Display = savedDisplay();
+let stage3d: Landing | undefined;
 let paused = true;
 let debugCountdown = 0;
 let tutorial: Tutorial | undefined;
@@ -171,6 +173,7 @@ function enterImmersive() {
 function showScreen(screen: 'home' | 'play') {
   document.body.dataset.screen = screen;
   document.body.classList.remove('settings-open');
+  stage3d?.setActive(screen === 'home');
   if (screen === 'home') setPaused(true);
   else resizeCanvas();
 }
@@ -182,28 +185,31 @@ function formatDuration(song: Song): string {
 
 function renderHome() {
   homeSongs.innerHTML = songLibrary
-    .map((entry, index) => `<button class="card" data-song="${index}"><b>${entry.name}</b>` +
-      `<div class="meta" id="cardMeta${index}">reading…</div></button>`)
+    .map(
+      (entry, index) =>
+        // Same shape as the lesson shelf (list items holding buttons), which Safari swipes reliably.
+        `<li><button class="homeCard song" data-song="${index}"><b>${entry.name}</b>` +
+        `<span class="meta" id="cardMeta${index}">leyendo…</span>` +
+        `<span class="foot"><span class="hands" id="cardHands${index}"></span></span></button></li>`,
+    )
     .join('');
 
-  for (const card of homeSongs.querySelectorAll<HTMLButtonElement>('.card')) {
+  for (const card of homeSongs.querySelectorAll<HTMLButtonElement>('.song')) {
     card.onclick = () => openSong(Number(card.dataset.song));
   }
+  element('jumpSongs').textContent = `${songLibrary.length} para tocar`;
 
   songLibrary.forEach(async (entry, index) => {
     const meta = element(`cardMeta${index}`);
     try {
       const song = await songAt(index);
       const right = song.notes.filter((note) => note.hand === 'right').length;
-      meta.innerHTML =
-        `${song.notes.length} notes · ${formatDuration(song)}<div class="bars">` +
-        `<span class="pill right">${right} right</span>` +
-        (song.notes.length - right
-          ? `<span class="pill left">${song.notes.length - right} left</span>`
-          : '') +
-        `</div>`;
+      const share = (right / Math.max(1, song.notes.length)) * 100;
+      meta.textContent = `${song.notes.length} notas, ${formatDuration(song)}`;
+      element(`cardHands${index}`).innerHTML =
+        `<i class="r" style="width:${share.toFixed(1)}%"></i><i class="l" style="width:${(100 - share).toFixed(1)}%"></i>`;
     } catch (error) {
-      meta.textContent = `could not read it: ${(error as Error).message}`;
+      meta.textContent = `No se pudo leer: ${(error as Error).message}`;
     }
   });
 }
@@ -211,20 +217,27 @@ function renderHome() {
 /** Every chapter is open; ones still being written show what they will cover. */
 function renderLessons() {
   homeLessons.innerHTML = CHAPTERS.map((chapter, index) => {
+    const head =
+      `<span class="num">${chapter.number}</span><b>${chapter.title}</b>` +
+      `<span class="what">${chapter.summary}</span>`;
+    if (!chapter.steps.length) {
+      return `<li><div class="homeCard soon">${head}<span class="foot ticks"><span>Próximamente</span></span></div></li>`;
+    }
+    // One mark per step; the ones you play are longer and in colour.
+    const ticks = chapter.steps.map((step) => `<i class="${step.song ? 'play' : ''}"></i>`).join('');
     const exercises = chapter.steps.filter((step) => step.song).length;
-    return chapter.steps.length
-      ? `<button class="card chapter" data-chapter="${index}">` +
-          `<span class="eyebrow">Capítulo ${chapter.number}</span><b>${chapter.title}</b>` +
-          `<div class="meta">${chapter.summary}</div>` +
-          `<div class="bars"><span class="pill right">${exercises} ejercicios</span></div></button>`
-      : `<div class="card chapter soon"><span class="eyebrow">Capítulo ${chapter.number}</span>` +
-          `<b>${chapter.title}</b><div class="meta">${chapter.summary}</div>` +
-          `<div class="bars"><span class="pill">Próximamente</span></div></div>`;
+    return (
+      `<li><button class="homeCard" data-chapter="${index}">${head}` +
+      `<span class="foot ticks" aria-label="${chapter.steps.length} pasos, ${exercises} ejercicios">${ticks}` +
+      `<span>${chapter.steps.length} pasos</span></span></button></li>`
+    );
   }).join('');
 
-  for (const card of homeLessons.querySelectorAll<HTMLButtonElement>('button.chapter')) {
+  for (const card of homeLessons.querySelectorAll<HTMLButtonElement>('button.homeCard')) {
     card.onclick = () => startLesson(CHAPTERS[Number(card.dataset.chapter)]);
   }
+  const written = CHAPTERS.filter((chapter) => chapter.steps.length).length;
+  element('jumpLessons').textContent = `${written} capítulos para empezar`;
 }
 
 function startLesson(chapter: Chapter) {
@@ -327,11 +340,15 @@ function startSong(song: Song) {
   timingLabel.hidden = !song.asPerformed;
   const timed = timingSelect.value === 'performed' && song.asPerformed ? song.asPerformed : song;
   game = newGame(timed);
-  playedNotes = new Set(game.notes);
+  playedNotes = new Set(game.required);
   sheet.reset();
   layoutKeys(true);
   nowPlaying.textContent = song.name;
-  setStatus(`${song.name} — ${game.notes.length} notes`);
+  const optional = game.notes.length - game.required.length;
+  setStatus(
+    `${song.name} — ${game.required.length} notes` +
+      (optional ? `, plus ${optional} out of reach of one hand (shown hollow, not scored)` : ''),
+  );
   setPaused(true);
 }
 
@@ -714,7 +731,8 @@ function frame(timestamp: number) {
       song: game.song,
       keybed,
       clock: game.clock,
-      visibleNotes: display === 'falling' ? game.notesNear(keysTop / PIXELS_PER_SECOND) : [],
+      // The sheet draws its own notes; the keybed still wants the next second, to warm its keys.
+      visibleNotes: game.notesNear(display === 'falling' ? keysTop / PIXELS_PER_SECOND : 1),
       statusOf: game.statusOf,
       awaited: game.awaited,
       levelOf: (midi) => source.level(midi),
@@ -739,7 +757,7 @@ function frame(timestamp: number) {
       draw(context, width, height, state);
     }
 
-    const total = game.notes.length;
+    const total = game.required.length;
     setScore(
       game.finished
         ? `done — <b>${game.hits}</b> hit, <i>${game.misses}</i> missed`
@@ -779,6 +797,7 @@ element('restart').onclick = () => {
   play();
 };
 element('freePlayCard').onclick = startFreePlay;
+element('startCourse').onclick = () => startLesson(CHAPTERS[0]);
 
 /** Falling notes or sheet music: the same game, drawn two ways. Remembered per browser. */
 function savedDisplay(): Display {
@@ -901,6 +920,81 @@ new ResizeObserver(resizeCanvas).observe(canvas);
 resizeCanvas();
 renderHome();
 renderLessons();
+
+// ---------- home: theme, section links, and the 3D stage ----------
+
+const homeElement = element<HTMLElement>('home');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const homeSections = ['inicio', 'lecciones', 'canciones'].map((id) => element<HTMLElement>(id));
+const themeButtons = [...document.querySelectorAll<HTMLButtonElement>('.themes button')];
+
+function savedTheme(): HomeTheme {
+  try {
+    const saved = localStorage.getItem('ezpiano.theme');
+    return saved === 'cold' || saved === 'metal' ? saved : 'warm';
+  } catch {
+    return 'warm';
+  }
+}
+
+function setTheme(theme: HomeTheme) {
+  homeElement.dataset.theme = theme;
+  for (const button of themeButtons) button.setAttribute('aria-checked', String(button.dataset.theme === theme));
+  stage3d?.setTheme(theme);
+  try {
+    localStorage.setItem('ezpiano.theme', theme);
+  } catch {
+    // Private mode: the theme just lasts this visit.
+  }
+}
+
+for (const button of themeButtons) button.onclick = () => setTheme(button.dataset.theme as HomeTheme);
+setTheme(savedTheme());
+
+// Links to each section, and a bar that shows which one is in view.
+const navButtons = [...document.querySelectorAll<HTMLButtonElement>('.sectionNav button')];
+for (const link of document.querySelectorAll<HTMLButtonElement>('#home [data-target]')) {
+  link.onclick = () =>
+    element(link.dataset.target!).scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+}
+function updateSectionNav() {
+  const middle = homeElement.getBoundingClientRect().top + homeElement.clientHeight / 2;
+  let current = 0;
+  homeSections.forEach((section, index) => {
+    if (section.getBoundingClientRect().top <= middle) current = index;
+  });
+  navButtons.forEach((button, index) => button.setAttribute('aria-current', String(index === current)));
+}
+homeElement.addEventListener('scroll', updateSectionNav, { passive: true });
+
+// A tap on empty page, anywhere the piano shows through, plays a note on it.
+homeElement.addEventListener('click', (event) => {
+  const target = event.target as Element;
+  if (target.matches('.homeContent, .homeContent > section, .sceneBody')) stage3d?.tap();
+});
+
+// Arrows for a mouse, which cannot swipe a row sideways.
+for (const arrow of document.querySelectorAll<HTMLButtonElement>('[data-scroll]')) {
+  arrow.onclick = () => {
+    const row = element(arrow.dataset.scroll!);
+    row.scrollBy({ left: Number(arrow.dataset.direction) * row.clientWidth * 0.8, behavior: reducedMotion ? 'auto' : 'smooth' });
+  };
+}
+
+// The 3D stage is decoration: it loads after everything else and failing costs nothing.
+startLanding(element('stage3d'), {
+  reducedMotion,
+  theme: savedTheme(),
+  scroller: homeElement,
+  sections: homeSections,
+  onStrike: soundKey,
+  onModel: (found) => (element('modelCredit').hidden = !found),
+})
+  .then((landing) => {
+    stage3d = landing;
+    landing?.setActive(document.body.dataset.screen === 'home');
+  })
+  .catch((error) => console.warn('3D stage unavailable:', error));
 setStatus(
   touchDevice
     ? 'Press Start and tap the keys. Set Listen to Microphone to play on a real piano.'

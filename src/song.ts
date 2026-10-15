@@ -1,3 +1,5 @@
+import { markOutOfReach, splitHands } from './hands';
+
 export type Hand = 'left' | 'right';
 export type Note = {
   midi: number;
@@ -7,6 +9,8 @@ export type Note = {
   velocity?: number;
   /** Suggested finger, 1 (thumb) to 5 (little finger). Lessons set it; MIDI files do not. */
   finger?: number;
+  /** Out of reach of its hand: shown and heard, but never waited on or scored. */
+  optional?: boolean;
 };
 /** One gridline. `bar` is the bar number when this beat starts one, otherwise 0. */
 export type BeatLine = { time: number; bar: number };
@@ -96,7 +100,8 @@ export function buildTimeline(name: string, tracks: RawNote[][], beats: BeatLine
         midi: note.midi,
         time: note.time,
         duration: Math.max(note.duration, 0.08),
-        hand: handFor(note.midi, trackIndex, tracksWithNotes.length),
+        // Two or more tracks say which hand is which; one track gets shared out below.
+        hand: trackIndex === 0 ? 'right' : 'left',
         velocity: note.velocity,
         finger: note.finger,
       });
@@ -104,6 +109,8 @@ export function buildTimeline(name: string, tracks: RawNote[][], beats: BeatLine
   });
 
   notes.sort((a, b) => a.time - b.time || a.midi - b.midi);
+  if (tracksWithNotes.length === 1) splitHands(notes);
+  markOutOfReach(notes);
   const firstNoteTime = notes[0].time;
   for (const note of notes) note.time -= firstNoteTime;
 
@@ -114,11 +121,6 @@ export function buildTimeline(name: string, tracks: RawNote[][], beats: BeatLine
   return { name, notes, range: keyboardRange(notes), beats: shifted };
 }
 
-// ponytail: naive hand split. Read track names or clefs if real scores come out wrong.
-function handFor(midi: number, trackIndex: number, trackCount: number): Hand {
-  if (trackCount > 1) return trackIndex === 0 ? 'right' : 'left';
-  return midi < MIDDLE_C ? 'left' : 'right';
-}
 
 /** Lowest and highest key to draw: the song's span, widened to whole octaves. */
 export function keyboardRange(notes: Note[]): [number, number] {

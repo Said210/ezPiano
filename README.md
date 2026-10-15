@@ -8,6 +8,53 @@ npm install
 npm run dev
 ```
 
+## The home screen
+
+A soft, flat page in three themes, *Cálido*, *Azul frío* and *Metal*, picked with the dots at
+the top right and remembered. Lessons and songs are shelves of cards that scroll sideways. A
+grand piano built with three.js fills the window behind them, and the camera travels with the
+scroll, staying close rather than backing away:
+- **The opening words:** the whole instrument in a three-quarter view.
+- **Lecciones 101:** down to the bass end of the keyboard, then along the keys from C3 to C6 at
+  the speed you scroll. The lessons section is almost two screens tall and its cards stay put
+  while the camera travels.
+- **Canciones:** up from the treble to the whole piano seen from above.
+
+Each view is centred in its own part of the screen: on a wide screen the right or left half,
+swapping sides so the piano is never under the text; on an upright one the top half, with the
+words and cards in the bottom half. The opening and overhead views come in as close as
+the piano's real silhouette allows, measured from a few thousand of its vertices rather than a
+bounding box (mostly empty air round a grand piano), and centred on that silhouette. The close-ups are set by how many keys they show, about sixteen white keys
+on a wide screen and twelve on a phone. A
+bar at the bottom shows which section is in view and jumps between them.
+
+The app's falling notes drop into it
+in time to *Oda a la alegría* (the lesson 3 tune), and the keys go down in the theme's accent
+colour as they land. Tap the piano to play a note. With a mouse, arrows beside each shelf scroll
+it.
+
+Each chapter shows one mark per step; the longer, coloured marks are the exercises. Each song
+has a bar showing how its notes split between the hands.
+
+The stage pauses whenever the home screen is not showing. When the system asks for reduced
+motion, the stage keeps still and cuts between views instead of gliding. three.js loads
+from jsDelivr at a pinned version (0.169.0), so there is nothing extra to install. Without
+WebGL or a connection, the flat page is what shows.
+
+**The piano model** is ["Grand Piano" by Amatsukast](https://sketchfab.com/3d-models/grand-piano-159b0bd1ef114b32888d9d39885cac68)
+on Sketchfab, licensed **CC BY-NC-SA 4.0**: credit the author (the page does, once the model is
+loaded), no commercial use, and share changes under the same licence. Downloading it needs a
+Sketchfab account, so it is not in the repo:
+
+1. On the model page, **Download 3D Model** and pick the **GLB** format.
+2. Save it as `public/models/grand-piano.glb`. An unzipped glTF works too:
+   `public/models/grand-piano/scene.gltf`.
+3. Reload.
+
+Until then a piano built from primitives stands in, in the theme's colours, and its keys go
+down as the notes land. The model keeps its own materials.
+`public/models/` is gitignored, like the songs.
+
 ## Getting around
 
 The **library** is the home screen: a card per song with its length and how the notes split
@@ -177,6 +224,34 @@ or hearing something else entirely.
 - Use a **MIDI keyboard** when you want to know whether a problem is you, the detector, or a
   bug. It is exact.
 
+## Hands
+
+A two-track file says which hand is which: the first track is the right hand, the rest the
+left. A one-track file is shared out the way a pianist would, in `src/hands.ts`. At each moment
+the lowest notes go to the left hand and the rest to the right, split wherever is easiest:
+- Each hand covers at most an octave with five fingers.
+- Each hand moves as little as it can from where it last played.
+- Each hand keeps to its own side of the keyboard unless the music insists.
+
+So the split follows the music: a melody walking down to G3 stays in the right hand while the
+left keeps the bass.
+
+Some arrangements still hold more than two hands can play: an eleven-note chord over four
+octaves, a doubled note. The note that carries the part stays required: the top of the right
+hand (usually the melody) and the bottom of the left (usually the bass), plus whatever fits
+within an octave of it. Everything else is **optional**, drawn hollow and still heard, but
+never waited on or scored. The status line says how many there are.
+
+## Seeing notes arrive
+
+Notes are at least 14 px tall, with a bright leading edge: that edge reaching the line is the
+moment to play.
+- **The last 1.2 seconds:** a faint lane ties each note to its key.
+- **The last 0.7 seconds:** the key warms up in its hand's colour.
+- **The moment to play:** the note glows, and the key it wants turns solid, blue for the right
+  hand and amber for the left.
+- **The line itself:** a lit band sits just above it, so the target reads at a glance.
+
 ## Modes
 
 - **Wait for me** — the scroll freezes at the hit line until every note of the next chord is
@@ -205,6 +280,7 @@ rubato when Timing is As performed.
 | `src/song.ts` | note timeline, hand split, chord grouping, keybed range |
 | `src/midi-file.ts` | the only place the MIDI file format is understood |
 | `src/input.ts` | `NoteSource`: mic FFT detector, Web MIDI, computer keyboard, on-screen keys |
+| `src/hands.ts` | splitting one-track files between the hands; marking notes out of reach |
 | `src/game.ts` | clock, wait/flow logic, hit matching, scoring |
 | `src/piano.ts` | canvas rendering, and which key sits under a finger |
 | `src/tutorial.ts` | tutorial steps and their per-input wording |
@@ -212,6 +288,7 @@ rubato when Timing is As performed.
 | `src/sheet.ts` | sheet music: lines of bars, staff positions, drawing and focus |
 | `src/freeplay.ts` | free play: which keys are down, the rising bars |
 | `src/lessons.ts` | Lecciones 101: chapters, steps and exercises |
+| `src/landing.ts` | the 3D stage on the home screen |
 | `src/main.ts` | controls, song library, drag-and-drop, frame loop |
 | `song.test.ts` | `npm test` — pitch maths, detector resolution, timeline building, tap latching, key hit-testing |
 
