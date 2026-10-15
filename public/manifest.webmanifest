@@ -1,0 +1,10 @@
+{
+  "name": "ezPiano",
+  "short_name": "ezPiano",
+  "description": "Falling-notes piano trainer that listens through your microphone.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0c10",
+  "theme_color": "#0b0c10"
+}

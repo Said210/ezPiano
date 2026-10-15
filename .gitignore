@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.DS_Store
+*.local
+
+# Songs are bought or copyrighted scores: they stay on this machine.
+songs/*.mid
+songs/*.midi
