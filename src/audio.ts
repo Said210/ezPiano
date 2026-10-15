@@ -31,6 +31,95 @@ export function useAudioSessionFor(purpose: 'playback' | 'recording') {
   }
 }
 
+/**
+ * The instrument. A grand piano, sampled: the Salamander Grand Piano, a Yamaha C5 recorded by
+ * Alexander Holm (CC BY 3.0), as hosted by the Tone.js project. Or the electric piano below,
+ * synthesised, which needs no download and is what plays while the samples load.
+ */
+export type Voice = 'grand' | 'electric';
+
+const SAMPLES_AT = 'https://tonejs.github.io/audio/salamander/';
+/** Recorded every minor third from A0 to C8; a note between is its nearest sample, retuned. */
+const SAMPLED_NOTES = Array.from({ length: 30 }, (_, index) => 21 + index * 3);
+const FILE_NAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
+/** How long the damper takes to stop the string once the note ends. */
+const DAMPER = 0.12;
+
+class GrandPiano {
+  private readonly samples = new Map<number, AudioBuffer>();
+  private loading?: Promise<void>;
+  failed = 0;
+
+  get total() {
+    return SAMPLED_NOTES.length;
+  }
+
+  get loaded() {
+    return this.samples.size;
+  }
+
+  /** Fetch and decode every sample, once. A missing one only leaves its neighbours to cover. */
+  load(): Promise<void> {
+    this.loading ??= Promise.all(
+      SAMPLED_NOTES.map(async (midi) => {
+        try {
+          const name = `${FILE_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+          const response = await fetch(`${SAMPLES_AT}${name}.mp3`);
+          if (!response.ok) throw new Error(`${response.status}`);
+          this.samples.set(midi, await audioContext().decodeAudioData(await response.arrayBuffer()));
+        } catch {
+          this.failed++;
+        }
+      }),
+    ).then(() => undefined);
+    return this.loading;
+  }
+
+  /** Play from the nearest sample. False when none is close enough yet, so the caller can fall back. */
+  play(output: AudioNode, midi: number, duration: number, velocity: number): boolean {
+    let nearest: number | undefined;
+    for (const sampled of this.samples.keys()) {
+      if (nearest === undefined || Math.abs(sampled - midi) < Math.abs(nearest - midi)) nearest = sampled;
+    }
+    if (nearest === undefined || Math.abs(nearest - midi) > 3) return false;
+
+    const context = audioContext();
+    const start = context.currentTime;
+    const source = context.createBufferSource();
+    source.buffer = this.samples.get(nearest)!;
+    source.playbackRate.value = 2 ** ((midi - nearest) / 12);
+
+    // A soft note on a real piano is darker as well as quieter.
+    const tone = context.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 1200 + velocity ** 1.5 * 9000;
+    tone.Q.value = 0.3;
+
+    // The string sounds while the key is held; then the damper comes down on it.
+    const level = context.createGain();
+    const release = start + Math.max(duration, 0.15);
+    level.gain.setValueAtTime(velocity ** 1.6 * 1.1, start);
+    level.gain.setTargetAtTime(0, release, DAMPER);
+
+    source.connect(tone).connect(level).connect(output);
+    source.start(start);
+    source.stop(release + DAMPER * 8);
+    return true;
+  }
+}
+
+const grandPiano = new GrandPiano();
+
+/** Start downloading the piano samples before the first note needs them. */
+export function preloadGrandPiano(): Promise<void> {
+  return grandPiano.load();
+}
+
+/** How far the download has got, for the settings to show. */
+export function grandPianoProgress() {
+  return { loaded: grandPiano.loaded, total: grandPiano.total, failed: grandPiano.failed };
+}
+
 const ATTACK = 0.008;
 const RELEASE = 1.2;
 const SILENCE = 0.0001;
@@ -49,6 +138,7 @@ const PARTIALS = [
 
 export class Synth {
   enabled = true;
+  voice: Voice = 'grand';
 
   private readonly voices: GainNode;
 
@@ -89,12 +179,21 @@ export class Synth {
     if (this.enabled) this.sound(midi, duration, velocity);
   }
 
-  /** A key the player pressed on screen. Always audible: it is the instrument, not a hint. */
+  /** A key the player pressed. Always audible: it is the instrument, not a hint. */
   strike(midi: number) {
-    this.sound(midi, 0.5, 0.6);
+    // There is no key-up to wait for, so let it ring about as long as a quick press would.
+    this.sound(midi, 0.9, 0.6);
   }
 
   private sound(midi: number, duration: number, velocity: number) {
+    if (this.voice === 'grand') {
+      void grandPiano.load();
+      if (grandPiano.play(this.voices, midi, duration, velocity)) return;
+    }
+    this.electric(midi, duration, velocity);
+  }
+
+  private electric(midi: number, duration: number, velocity: number) {
     const context = audioContext();
     const startTime = context.currentTime;
     const fundamental = midiToFreq(midi);

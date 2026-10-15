@@ -1,4 +1,11 @@
-import { resumeAudio, Synth, useAudioSessionFor } from './audio';
+import {
+  grandPianoProgress,
+  preloadGrandPiano,
+  resumeAudio,
+  Synth,
+  useAudioSessionFor,
+  type Voice,
+} from './audio';
 import { Game, type HandFilter, type Mode } from './game';
 import {
   ComputerKeyboardSource,
@@ -60,7 +67,7 @@ const tutorialNext = element<HTMLButtonElement>('tutorialNext');
 const tutorialWaiting = element<HTMLSpanElement>('tutorialWaiting');
 const stage = element<HTMLDivElement>('stage');
 const timingSelect = element<HTMLSelectElement>('timing');
-const timingLabel = element<HTMLLabelElement>('timingLabel');
+const timingLabel = element<HTMLElement>('timingLabel');
 
 /** A phone or tablet: nothing to type on, so the screen itself becomes the instrument. */
 const touchDevice =
@@ -144,7 +151,7 @@ function screenKeys(): ScreenKeysSource {
 /** A key the player pressed, made audible. The lesson's own notes go through Game instead. */
 function soundKey(midi: number) {
   void resumeAudio();
-  synth ??= new Synth();
+  synth ??= makeSynth();
   synth.strike(midi);
 }
 
@@ -172,7 +179,6 @@ function enterImmersive() {
 
 function showScreen(screen: 'home' | 'play') {
   document.body.dataset.screen = screen;
-  document.body.classList.remove('settings-open');
   stage3d?.setActive(screen === 'home');
   if (screen === 'home') setPaused(true);
   else resizeCanvas();
@@ -444,7 +450,7 @@ function setPaused(next: boolean) {
 /** The synth cannot exist before a gesture, so it is built on the first Start. */
 async function play() {
   await resumeAudio();
-  synth ??= new Synth();
+  synth ??= makeSynth();
   synth.enabled = soundToggle.checked;
   setPaused(false);
   describeSource();
@@ -799,6 +805,143 @@ element('restart').onclick = () => {
 element('freePlayCard').onclick = startFreePlay;
 element('startCourse').onclick = () => startLesson(CHAPTERS[0]);
 
+// ---------- settings ----------
+
+const settingsDialog = element<HTMLDialogElement>('settings');
+const settingsBody = element<HTMLDivElement>('settingsBody');
+const settingsSearch = element<HTMLInputElement>('settingsSearch');
+const voiceSelect = element<HTMLSelectElement>('voice');
+const displaySelect = element<HTMLSelectElement>('display');
+const settingsLinks = [...document.querySelectorAll<HTMLButtonElement>('.settingsNav button')];
+const settingsSections = [...settingsBody.querySelectorAll<HTMLElement>('section')];
+
+function remembered(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Private mode: the choice just lasts this visit.
+  }
+}
+
+function makeSynth(): Synth {
+  const made = new Synth();
+  made.voice = voiceSelect.value as Voice;
+  return made;
+}
+
+function showVoiceStatus() {
+  const status = element('voiceStatus');
+  if (voiceSelect.value !== 'grand') {
+    status.textContent = '';
+    return;
+  }
+  const { loaded, total, failed } = grandPianoProgress();
+  status.textContent =
+    loaded === total
+      ? 'Muestras listas.'
+      : failed
+        ? `Se cargaron ${loaded} de ${total} muestras; las que faltan suenan con la más cercana.`
+        : `Cargando muestras: ${loaded} de ${total}. Mientras tanto suena el piano eléctrico.`;
+}
+
+function setVoice(voice: Voice) {
+  voiceSelect.value = voice;
+  if (synth) synth.voice = voice;
+  remember('ezpiano.voice', voice);
+  if (voice === 'grand') void preloadGrandPiano().then(showVoiceStatus);
+  showVoiceStatus();
+}
+
+voiceSelect.onchange = async () => {
+  setVoice(voiceSelect.value as Voice);
+  // Choosing is a gesture: play a chord so the new instrument can be heard straight away.
+  await resumeAudio();
+  synth ??= makeSynth();
+  for (const midi of [60, 64, 67]) synth.strike(midi);
+};
+setVoice(remembered('ezpiano.voice') === 'electric' ? 'electric' : 'grand');
+
+displaySelect.onchange = () => setDisplay(displaySelect.value as Display);
+
+function openSettings() {
+  settingsSearch.value = '';
+  filterSettings('');
+  showVoiceStatus();
+  settingsDialog.showModal();
+  // Positions only exist once the dialog is showing, so the current category is worked out now.
+  settingsBody.scrollTop = 0;
+  chosenUntil = 0;
+  markCurrentCategory();
+}
+element('settingsToggle').onclick = openSettings;
+element('settingsClose').onclick = () => settingsDialog.close();
+// A click on the dimmed backdrop lands on the dialog itself, outside its content.
+settingsDialog.addEventListener('click', (event) => {
+  if (event.target === settingsDialog) settingsDialog.close();
+});
+
+/** While a clicked category scrolls into place, the scroll should not argue about which is current. */
+let chosenUntil = 0;
+const markCategory = (id: string | undefined) => {
+  for (const link of settingsLinks) link.setAttribute('aria-current', String(link.dataset.section === id));
+};
+
+for (const link of settingsLinks) {
+  link.onclick = () => {
+    const section = element(link.dataset.section!);
+    markCategory(section.id);
+    chosenUntil = performance.now() + 800;
+    settingsBody.scrollTo({ top: section.offsetTop - 8, behavior: reducedMotion ? 'auto' : 'smooth' });
+  };
+}
+
+/**
+ * The category whose heading has reached the top of the list is the current one; at the very
+ * bottom it is the last, which is too short to ever reach the top.
+ */
+function markCurrentCategory() {
+  if (performance.now() < chosenUntil) return;
+  const visible = settingsSections.filter((section) => !section.hidden);
+  let current = visible[0];
+  for (const section of visible) {
+    if (section.offsetTop - 40 <= settingsBody.scrollTop) current = section;
+  }
+  const atBottom = settingsBody.scrollTop + settingsBody.clientHeight >= settingsBody.scrollHeight - 2;
+  if (atBottom && settingsBody.scrollTop > 0) current = visible[visible.length - 1];
+  markCategory(current?.id);
+}
+settingsBody.addEventListener('scroll', markCurrentCategory, { passive: true });
+
+/** Accent-blind and case-blind: "musica" finds "música". */
+const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function filterSettings(query: string) {
+  const wanted = plain(query.trim());
+  for (const section of settingsSections) {
+    let shown = 0;
+    for (const row of section.querySelectorAll<HTMLElement>('.setting')) {
+      // The timing row stays hidden when the song has nothing for it to do.
+      if (row === timingLabel && !currentSong.asPerformed) continue;
+      const match = !wanted || plain(row.textContent ?? '').includes(wanted);
+      row.hidden = !match;
+      if (match) shown++;
+    }
+    section.hidden = shown === 0;
+    const link = settingsLinks.find((candidate) => candidate.dataset.section === section.id);
+    if (link) link.hidden = section.hidden;
+  }
+  element('settingsEmpty').hidden = settingsSections.some((section) => !section.hidden);
+  markCurrentCategory();
+}
+settingsSearch.addEventListener('input', () => filterSettings(settingsSearch.value));
+
 /** Falling notes or sheet music: the same game, drawn two ways. Remembered per browser. */
 function savedDisplay(): Display {
   try {
@@ -810,6 +953,7 @@ function savedDisplay(): Display {
 
 function setDisplay(next: Display) {
   display = next;
+  displaySelect.value = next;
   sheetToggle.textContent = display === 'sheet' ? '▼ Falling' : '♫ Sheet';
   try {
     localStorage.setItem('ezpiano.display', display);
@@ -848,7 +992,7 @@ debugToggle.onchange = () => {
 soundToggle.onchange = async () => {
   // Ticking the box is itself a gesture, so the synth can prove it works right now.
   await resumeAudio();
-  synth ??= new Synth();
+  synth ??= makeSynth();
   synth.enabled = soundToggle.checked;
   if (soundToggle.checked) synth.play(72, 0.6, 0.5);
   describeSource();
@@ -860,8 +1004,6 @@ for (const select of document.querySelectorAll('select')) {
   select.addEventListener('change', () => select.blur());
 }
 
-element('settingsToggle').onclick = () => document.body.classList.toggle('settings-open');
-stage.addEventListener('pointerdown', () => document.body.classList.remove('settings-open'));
 
 tempoSlider.oninput = () => {
   game.tempo = Number(tempoSlider.value) / 100;
@@ -905,7 +1047,7 @@ document.body.addEventListener('drop', async (event) => {
 });
 
 window.addEventListener('keydown', (event) => {
-  if (event.code !== 'Space') return;
+  if (event.code !== 'Space' || settingsDialog.open) return;
   event.preventDefault();
   if (paused) play();
   else setPaused(true);

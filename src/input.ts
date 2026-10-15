@@ -287,6 +287,9 @@ export class ComputerKeyboardSource implements NoteSource {
 
   private onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // Letters typed into a text field (the settings search) are words, not notes.
+    const typing = document.activeElement;
+    if (typing instanceof HTMLInputElement && (typing.type === 'search' || typing.type === 'text')) return;
     if (event.key === '[') this.lowestMidi = Math.max(24, this.lowestMidi - 12);
     if (event.key === ']') this.lowestMidi = Math.min(96, this.lowestMidi + 12);
 

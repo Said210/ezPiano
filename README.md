@@ -69,11 +69,23 @@ note also have **Skip step**, so a microphone that will not cooperate cannot tra
 microphone step carries its own sensitivity slider, because calibrating while you can see
 what is heard is the only part of the setup that genuinely needs doing.
 
-Press **Start** (or space) to begin. The **Sound** checkbox plays the notes you are meant to
-hit, using a soft electric-piano voice (sine partials with a Rhodes-ish tine on the attack, a
-lowpass that closes as the note decays, and a little room reverb). MIDI velocity is played
-through, so a file with real dynamics stays quiet where it was written quiet. Ticking the box
-plays one note straight away, so you can tell "no sound" from "no notes yet".
+Press **Start** (or space) to begin. Everything else lives in **⚙ Ajustes**, a window with
+a sidebar of categories and a search box (accent-blind: "microfono" finds "micrófono"), where
+each setting says what it does:
+- **Práctica:** song, mode, hands, tempo, and timing for files whose tempo wanders.
+- **Entrada:** what to listen to, and the microphone's sensitivity.
+- **Sonido:** the instrument, and whether the lesson's notes play.
+- **Vista:** falling notes or sheet music.
+- **Avanzado:** the debug panel.
+
+The instrument is a **grand piano** by default: real recordings of a Yamaha C5, the
+[Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander
+Holm (CC BY 3.0), loaded from the Tone.js project's copy. That is 30 samples, one every minor
+third, about 2.5 MB, downloaded once. Notes in between are their nearest sample retuned. Soft
+notes are darker as well as quieter, and the damper stops the string when the note ends. The
+synthesised **electric piano** needs no download, and plays while the samples load. The
+choice is remembered. MIDI velocity is played through, so a file with real dynamics stays
+quiet where it was written quiet.
 
 > **On a real piano, use headphones.** Through speakers the microphone hears the app's own
 > synth and passes every note for you, so selecting Microphone turns Sound off. Turn it back

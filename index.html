@@ -271,16 +271,69 @@
         background: var(--surface); border-bottom: 1px solid var(--border);
       }
       #nowPlaying { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #settingsToggle {
-        display: none; background: var(--raised); border: 1px solid var(--border); padding: 5px 11px;
+      #settingsToggle { background: var(--raised); border: 1px solid var(--border); padding: 5px 11px; white-space: nowrap; }
+      #settingsToggle:hover { border-color: var(--accent); }
+
+      /* ---------- settings: a sidebar of categories, every setting with what it does ---------- */
+      #settings {
+        width: min(900px, calc(100vw - 32px)); height: min(640px, calc(100dvh - 32px));
+        max-width: none; max-height: none; padding: 0; overflow: hidden;
+        border: 1px solid var(--border); border-radius: 14px;
+        background: var(--surface); color: var(--text); box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
       }
-      body.settings-open #settingsToggle { border-color: var(--accent); color: var(--accent); }
-      #bar2 {
-        display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
-        padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+      #settings::backdrop { background: rgba(5, 6, 10, 0.62); backdrop-filter: blur(3px); }
+      .settingsShell { display: grid; grid-template-columns: 200px 1fr; grid-template-rows: auto 1fr; height: 100%; }
+      .settingsHead {
+        grid-column: 1 / -1; display: flex; align-items: center; gap: 12px;
+        padding: 12px 14px 12px 20px; border-bottom: 1px solid var(--border);
       }
-      #bar2 label { display: flex; gap: 6px; align-items: center; white-space: nowrap; color: var(--muted); }
-      #bar2 label[hidden] { display: none; }
+      .settingsHead h2 { margin: 0; min-width: 164px; font-size: 15px; font-weight: 600; }
+      #settingsSearch {
+        flex: 1; min-width: 0; padding: 8px 12px; border-radius: 8px;
+        background: var(--raised); border: 1px solid var(--border); color: inherit; font: inherit;
+      }
+      #settingsSearch:focus { outline: none; border-color: var(--accent); }
+      #settingsClose { width: 34px; height: 34px; padding: 0; background: none; border: 0; color: var(--muted); font-size: 16px; }
+      #settingsClose:hover { color: var(--text); background: var(--raised); }
+      .settingsNav {
+        display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; overflow-y: auto;
+        border-right: 1px solid var(--border);
+      }
+      .settingsNav button {
+        padding: 8px 12px; border: 0; border-radius: 6px; background: none;
+        color: var(--muted); text-align: left; font-size: 13.5px;
+      }
+      .settingsNav button:hover { background: rgba(255, 255, 255, 0.04); color: var(--text); }
+      .settingsNav button[aria-current="true"] { background: rgba(79, 163, 255, 0.12); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+      .settingsNav button[hidden] { display: none; }
+      .settingsBody { position: relative; overflow-y: auto; padding: 4px 28px 48px; }
+      .settingsBody section[hidden], .setting[hidden] { display: none; }
+      .settingsBody h3 { margin: 22px 0 6px; font-size: 20px; font-weight: 600; }
+      .setting { margin: 0 -12px; padding: 12px 12px 14px; border-radius: 8px; }
+      .setting:hover { background: rgba(255, 255, 255, 0.03); }
+      .setting > label { display: block; font-size: 13.5px; font-weight: 600; }
+      .setting .cat { color: var(--muted); font-weight: 400; }
+      .setting p { margin: 4px 0 10px; max-width: 64ch; color: var(--muted); font-size: 13px; line-height: 1.5; }
+      .setting p a { color: var(--accent); }
+      .setting select { min-width: 240px; }
+      .setting .settingStatus { margin: 8px 0 0; font-size: 12px; }
+      .checkSetting > label { display: flex; align-items: center; gap: 10px; }
+      .checkSetting > label input { width: 16px; height: 16px; accent-color: var(--accent); }
+      .checkSetting p { margin-left: 26px; }
+      .rangeRow { display: flex; align-items: center; gap: 12px; }
+      .rangeRow input[type="range"] { width: min(280px, 60vw); }
+      .rangeRow span { min-width: 48px; color: var(--muted); font-variant-numeric: tabular-nums; }
+      .settingsEmpty { margin: 28px 0; color: var(--muted); }
+      @media (max-width: 640px), (max-height: 520px) {
+        #settings { width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
+        .settingsShell { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
+        .settingsHead h2 { min-width: 0; }
+        .settingsNav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 6px 10px; }
+        .settingsNav button { white-space: nowrap; }
+        .settingsNav button[aria-current="true"] { box-shadow: inset 0 -2px 0 var(--accent); }
+        .settingsBody { padding: 0 18px 32px; }
+        .setting select { min-width: 0; width: 100%; }
+      }
       /* Free play has no lesson: nothing to start, score, pick or slow down. */
       body.free-play .lessonOnly { display: none !important; }
       #back {
@@ -410,17 +463,7 @@
         #bar { height: 46px; padding: 0 10px; gap: 8px; }
         #back, #restart, #sheetToggle, #settingsToggle { padding: 5px 9px; }
         #start { min-width: 80px; padding: 6px 10px; }
-        #settingsToggle { display: block; }
-
-        /* The settings row becomes a panel that drops over the canvas on demand. */
-        #bar2 {
-          display: none; position: absolute; z-index: 20; top: 50px;
-          left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right));
-          max-height: calc(100% - 60px); overflow-y: auto;
-          border: 1px solid var(--border); border-radius: var(--radius);
-          box-shadow: 0 18px 44px rgba(0,0,0,0.55); padding: 12px 14px; gap: 12px 18px;
-        }
-        body.settings-open #bar2 { display: flex; }
+        #settingsToggle span { display: none; }
 
         #status { display: none; padding: 4px 10px; font-size: 11px; }
         #status.warn { display: block; }
@@ -543,43 +586,7 @@
         <button id="restart" class="lessonOnly">Restart</button>
         <span id="score" class="lessonOnly"></span>
         <button id="sheetToggle" class="lessonOnly" title="Switch between falling notes and sheet music"></button>
-        <button id="settingsToggle" aria-label="Settings">⚙</button>
-      </div>
-      <div id="bar2">
-        <label class="lessonOnly">Song <select id="song"></select></label>
-        <label>Mode
-          <select id="mode">
-            <option value="wait">Wait for me</option>
-            <option value="flow">Keep playing</option>
-            <option value="free">Free play</option>
-          </select>
-        </label>
-        <label id="timingLabel" hidden title="Performance files speed up and slow down. Steady keeps every beat the same length.">Timing
-          <select id="timing">
-            <option value="steady">Steady beat</option>
-            <option value="performed">As performed</option>
-          </select>
-        </label>
-        <label class="lessonOnly">Hands
-          <select id="hands">
-            <option value="right">Right</option>
-            <option value="left">Left</option>
-            <option value="both">Both</option>
-          </select>
-        </label>
-        <label>Listen
-          <select id="source">
-            <option value="keys">Computer keyboard</option>
-            <option value="touch">On-screen keys</option>
-            <option value="mic">Microphone</option>
-            <option value="midi">MIDI keyboard</option>
-          </select>
-        </label>
-        <label class="lessonOnly">Tempo <input id="tempo" type="range" min="40" max="150" value="100" step="5" /><span id="tempoValue">100%</span></label>
-        <label title="How far a note must stand above the surrounding frequencies">Mic sensitivity
-          <input id="sensitivity" type="range" min="4" max="30" value="16" step="1" /><span id="sensitivityValue">16 dB</span></label>
-        <label title="Plays the notes you are meant to hit"><input id="sound" type="checkbox" checked /> Sound</label>
-        <label title="Shows what the microphone is actually hearing"><input id="debugToggle" type="checkbox" /> Debug</label>
+        <button id="settingsToggle" aria-haspopup="dialog" aria-controls="settings">⚙<span> Ajustes</span></button>
       </div>
       <div id="stage">
         <canvas id="canvas"></canvas>
@@ -618,6 +625,125 @@
         <span>The keyboard needs the width of the screen.</span>
       </div>
     </div>
+    <dialog id="settings" aria-labelledby="settingsTitle">
+      <div class="settingsShell">
+        <header class="settingsHead">
+          <h2 id="settingsTitle">Ajustes</h2>
+          <input id="settingsSearch" type="search" placeholder="Buscar ajustes" aria-label="Buscar ajustes" autocomplete="off" />
+          <button id="settingsClose" aria-label="Cerrar ajustes">✕</button>
+        </header>
+        <nav class="settingsNav" aria-label="Categorías de ajustes">
+          <button data-section="setPractice" aria-current="true">Práctica</button>
+          <button data-section="setInput">Entrada</button>
+          <button data-section="setSound">Sonido</button>
+          <button data-section="setView">Vista</button>
+          <button data-section="setAdvanced">Avanzado</button>
+        </nav>
+        <div class="settingsBody" id="settingsBody">
+          <section id="setPractice" aria-labelledby="setPracticeTitle">
+            <h3 id="setPracticeTitle">Práctica</h3>
+            <div class="setting lessonOnly">
+              <label for="song"><span class="cat">Práctica: </span>Canción</label>
+              <p>Lo que se toca ahora. Las lecciones se abren desde el inicio.</p>
+              <select id="song"></select>
+            </div>
+            <div class="setting">
+              <label for="mode"><span class="cat">Práctica: </span>Modo</label>
+              <p>«Esperar» se detiene en cada nota hasta que la tocas. «Seguir tocando» va a tempo y te califica. «Libre» es solo el piano.</p>
+              <select id="mode">
+                <option value="wait">Esperar</option>
+                <option value="flow">Seguir tocando</option>
+                <option value="free">Libre</option>
+              </select>
+            </div>
+            <div class="setting lessonOnly">
+              <label for="hands"><span class="cat">Práctica: </span>Manos</label>
+              <p>Qué mano practicas. Con una sola, las notas de la otra no aparecen.</p>
+              <select id="hands">
+                <option value="right">Derecha</option>
+                <option value="left">Izquierda</option>
+                <option value="both">Las dos</option>
+              </select>
+            </div>
+            <div class="setting lessonOnly">
+              <label for="tempo"><span class="cat">Práctica: </span>Tempo</label>
+              <p>Velocidad de la canción. Bájalo antes de culparte.</p>
+              <div class="rangeRow"><input id="tempo" type="range" min="40" max="150" value="100" step="5" /><span id="tempoValue">100%</span></div>
+            </div>
+            <div class="setting" id="timingLabel" hidden>
+              <label for="timing"><span class="cat">Práctica: </span>Pulso</label>
+              <p>Este archivo es una interpretación que acelera y frena. «Constante» deja cada tiempo de la misma duración; «Como se tocó» respeta el original.</p>
+              <select id="timing">
+                <option value="steady">Constante</option>
+                <option value="performed">Como se tocó</option>
+              </select>
+            </div>
+          </section>
+
+          <section id="setInput" aria-labelledby="setInputTitle">
+            <h3 id="setInputTitle">Entrada</h3>
+            <div class="setting">
+              <label for="source"><span class="cat">Entrada: </span>Escuchar</label>
+              <p>De dónde llegan tus notas. El teclado MIDI y el de la computadora son exactos; el micrófono escucha un piano de verdad.</p>
+              <select id="source">
+                <option value="keys">Teclado de la computadora</option>
+                <option value="touch">Teclas en pantalla</option>
+                <option value="mic">Micrófono</option>
+                <option value="midi">Teclado MIDI</option>
+              </select>
+            </div>
+            <div class="setting">
+              <label for="sensitivity"><span class="cat">Entrada: </span>Sensibilidad del micrófono</label>
+              <p>Cuánto debe sobresalir una nota de las frecuencias vecinas para contar. Súbelo si oye notas que no tocaste; bájalo si no oye las que sí.</p>
+              <div class="rangeRow"><input id="sensitivity" type="range" min="4" max="30" value="16" step="1" /><span id="sensitivityValue">16 dB</span></div>
+            </div>
+          </section>
+
+          <section id="setSound" aria-labelledby="setSoundTitle">
+            <h3 id="setSoundTitle">Sonido</h3>
+            <div class="setting">
+              <label for="voice"><span class="cat">Sonido: </span>Instrumento</label>
+              <p>
+                Piano de cola: grabaciones reales de un Yamaha C5, unos 2.5 MB la primera vez
+                (<a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano</a>
+                de Alexander Holm, CC BY 3.0). Piano eléctrico: sintetizado, sin descarga.
+              </p>
+              <select id="voice">
+                <option value="grand">Piano de cola</option>
+                <option value="electric">Piano eléctrico</option>
+              </select>
+              <p class="settingStatus" id="voiceStatus"></p>
+            </div>
+            <div class="setting checkSetting">
+              <label><input id="sound" type="checkbox" checked /><span><span class="cat">Sonido: </span>Tocar las notas de la lección</span></label>
+              <p>Cada nota suena al llegar a la línea. Con el micrófono usa audífonos, o lo oirá y las dará por tocadas.</p>
+            </div>
+          </section>
+
+          <section id="setView" aria-labelledby="setViewTitle">
+            <h3 id="setViewTitle">Vista</h3>
+            <div class="setting">
+              <label for="display"><span class="cat">Vista: </span>Notas</label>
+              <p>Notas que caen hacia el teclado, o partitura con el renglón que tocas en foco. También se cambia con el botón de la barra.</p>
+              <select id="display">
+                <option value="falling">Notas que caen</option>
+                <option value="sheet">Partitura</option>
+              </select>
+            </div>
+          </section>
+
+          <section id="setAdvanced" aria-labelledby="setAdvancedTitle">
+            <h3 id="setAdvancedTitle">Avanzado</h3>
+            <div class="setting checkSetting">
+              <label><input id="debugToggle" type="checkbox" /><span><span class="cat">Avanzado: </span>Panel de depuración</span></label>
+              <p>Muestra lo que el micrófono oye de verdad: nivel de entrada, la frecuencia más fuerte y las notas detectadas.</p>
+            </div>
+          </section>
+
+          <p class="settingsEmpty" id="settingsEmpty" hidden>Ningún ajuste coincide con la búsqueda.</p>
+        </div>
+      </div>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
