@@ -1,0 +1,6 @@
+{
+  "name": "ezpiano",
+  "compatibility_date": "2025-10-01",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "piano.pelaez.app", "custom_domain": true }]
+}

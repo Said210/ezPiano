@@ -9,3 +9,4 @@ songs/*.midi
 
 # The Sketchfab piano (CC BY-NC-SA): downloaded with an account, kept local like the songs.
 public/models/
+.wrangler/

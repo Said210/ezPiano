@@ -3,6 +3,8 @@
 Falling-notes piano trainer that listens through your microphone. Pick a song, pick one hand
 or both, and either play at tempo or let the app wait for you.
 
+Try it at [piano.pelaez.app](https://piano.pelaez.app). To run it yourself:
+
 ```
 npm install
 npm run dev
@@ -315,3 +317,12 @@ press until the next frame, so a tap that goes down and up between two frames st
 ## Not in here yet
 
 Beams, rests and flats in the sheet view, progress tracking, velocity and pedal.
+
+## Deploying
+
+The site is static files on Cloudflare. **Build from a clean clone, never from a folder with
+songs in it:** the build bundles every `.mid` in `songs/`, so a normal build would publish them.
+
+```
+git clone . /tmp/ezpiano && cd /tmp/ezpiano && npm ci && npm run build && npx wrangler deploy
+```
